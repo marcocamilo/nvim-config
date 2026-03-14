@@ -34,7 +34,7 @@ return {
 				"prettier",
 				"ruff",
 				"stylua",
-        "sqlfluff",
+				"sqlfluff",
 
 				-- Linters
 				"eslint_d",
@@ -60,7 +60,8 @@ return {
 				"lua_ls",
 				"pyright",
 				"ruff",
-				"marksman",
+				"markdown_oxide",
+				"harper-ls",
 				"html",
 				"cssls",
 				"ts_ls",
@@ -146,10 +147,69 @@ return {
 				-- Ruff (Python linting)
 				ruff = { init_options = { settings = { args = {} } } },
 
-				-- Markdown
-				marksman = {
+				-- Markdown (markdown-oxide: backlinks, wiki-links, codelens)
+				markdown_oxide = {
+					capabilities = vim.tbl_deep_extend(
+						"force",
+						vim.lsp.protocol.make_client_capabilities(),
+						require("blink.cmp").get_lsp_capabilities(),
+						{
+							workspace = {
+								didChangeWatchedFiles = {
+									dynamicRegistration = true,
+								},
+							},
+						}
+					),
+					filetypes = { "markdown" },
+					on_attach = function()
+						local function codelens_supported(bufnr)
+							for _, c in ipairs(vim.lsp.get_clients({ bufnr = bufnr })) do
+								if c.server_capabilities and c.server_capabilities.codeLensProvider then
+									return true
+								end
+							end
+							return false
+						end
+
+						vim.api.nvim_create_autocmd({ "TextChanged", "InsertLeave", "CursorHold", "BufEnter" }, {
+							buffer = bufnr,
+							callback = function()
+								if codelens_supported(bufnr) then
+									vim.lsp.codelens.refresh({ bufnr = bufnr })
+								end
+							end,
+						})
+
+						if codelens_supported(bufnr) then
+							vim.lsp.codelens.refresh({ bufnr = bufnr })
+						end
+						if client.name == "markdown_oxide" then
+							vim.api.nvim_create_user_command("Daily", function(args)
+								local input = args.args
+
+								vim.lsp.buf.execute_command({ command = "jump", arguments = { input } })
+							end, { desc = "Open daily note", nargs = "*" })
+						end
+					end,
+				},
+
+				harper_ls = {
+					enabled = true,
 					filetypes = { "markdown", "quarto" },
-					root_dir = require("lspconfig.util").root_pattern(".git", ".marksman.toml", "_quarto.yml"),
+					settings = {
+						["harper-ls"] = {
+							userDictPath = "~/.config/nvim/spell/en.utf-8.add",
+							isolateEnglish = true,
+							markdown = {
+								IgnoreLinkTitle = true,
+							},
+							linters = {
+								SentenceCapitalization = false,
+								SpellCheck = false,
+							},
+						},
+					},
 				},
 
 				-- LaTeX
@@ -162,7 +222,7 @@ return {
 			for server, config in pairs(servers) do
 				config.capabilities = capabilities
 				config.on_attach = on_attach
-        vim.lsp.enable(server, config)
+				vim.lsp.enable(server, config)
 			end
 		end,
 	},
